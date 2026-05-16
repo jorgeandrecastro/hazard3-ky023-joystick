@@ -1,0 +1,48 @@
+# Copyright (C) 2026 Jorge Andre Castro
+# GPL-2.0-or-later
+
+[package]
+name          = "embassy-ky023-joystick"
+version       = "0.1.0"
+edition       = "2024"
+authors       = ["Jorge Andre Castro <georgeandrec@gmail.com>"]
+description   = "Driver asynchrone no_std pour le joystick double-axe KY-023 (PS2), permettant la lecture des axes X/Y via ADC et du bouton SW via GPIO avec Embassy."
+readme        = "README.md"
+license       = "GPL-2.0-or-later"
+repository    = "https://github.com/jorgeandrecastro/embassy-ky023-joystick"
+documentation = "https://docs.rs/embassy-ky023-joystick"
+keywords      = ["embassy", "adc", "joystick", "ky023", "robotics"]
+categories    = ["embedded", "no-std", "hardware-support"]
+
+[lib]
+name = "embassy_ky023_joystick"
+path = "src/lib.rs"
+
+[dependencies]
+# Framework Embassy pour la gestion asynchrone des périphériques sur RP2040/RP2350
+embassy-rp         = { version = "0.10" }
+# Racine carrée f32 Newton-Raphson, no_std, sans unsafe (Jorge Andre Castro)
+embedded-f32-sqrt  = { version = "0.1" }
+# Trigonométrie f32 no_std : atan2, asin, acos, sin, cos (Jorge Andre Castro)
+embedded-trig-f32  = { version = "0.1" }
+# Framework de logging optionnel (v1.0 requis pour la stabilité avec Embassy)
+defmt              = { version = "1.0", optional = true }
+
+[features]
+default = []
+
+# Passerelles matérielles (Pass-through) permettant à l'utilisateur final
+# de lier le driver à l'architecture exacte de sa cible (Pico 1 ou Pico 2).
+rp2040  = ["embassy-rp/rp2040"]
+rp235xa = ["embassy-rp/rp235xa"]
+rp235xb = ["embassy-rp/rp235xb"]
+
+# Activation du support de debug et de formatage des erreurs via defmt
+defmt   = ["dep:defmt"]
+
+[profile.release]
+opt-level     = "z"     # Optimisation stricte pour minimiser l'empreinte mémoire (Flash)
+lto           = true    # Link-Time Optimization pour éliminer le code mort entre les crates
+codegen-units = 1       # Contraint la génération à une seule unité pour maximiser l'efficacité LTO
+panic         = "abort" # Pas de unwinding (déroulement de pile), obligatoire en bare-metal
+strip         = true    # Nettoie le binaire de tous les symboles de debug inutiles en production
