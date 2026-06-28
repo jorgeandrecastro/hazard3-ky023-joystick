@@ -69,21 +69,21 @@ Ajoutez dans votre `Cargo.toml` :
 
 ```toml
 [dependencies]
-embassy-ky023-joystick = { version = "0.1", features = ["rp235xa"] }
+embassy-ky023-joystick = { version = "0.2", features = ["rp235xa"] }
 ```
 
 Pour le Pico 1 (RP2040) :
 
 ```toml
 [dependencies]
-embassy-ky023-joystick = { version = "0.1", features = ["rp2040"] }
+embassy-ky023-joystick = { version = "0.2", features = ["rp2040"] }
 ```
 
 Avec le support de logging defmt :
 
 ```toml
 [dependencies]
-embassy-ky023-joystick = { version = "0.1", features = ["rp235xa", "defmt"] }
+embassy-ky023-joystick = { version = "0.2", features = ["rp235xa", "defmt"] }
 ```
 
 > `embedded-f32-sqrt` et `embedded-trig-f32` sont des dépendances directes

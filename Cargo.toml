@@ -3,7 +3,7 @@
 
 [package]
 name          = "embassy-ky023-joystick"
-version       = "0.1.0"
+version       = "0.2.0"
 edition       = "2024"
 authors       = ["Jorge Andre Castro <georgeandrec@gmail.com>"]
 description   = "Driver asynchrone no_std pour le joystick double-axe KY-023 (PS2), permettant la lecture des axes X/Y via ADC et du bouton SW via GPIO avec Embassy."
@@ -46,3 +46,10 @@ lto           = true    # Link-Time Optimization pour éliminer le code mort ent
 codegen-units = 1       # Contraint la génération à une seule unité pour maximiser l'efficacité LTO
 panic         = "abort" # Pas de unwinding (déroulement de pile), obligatoire en bare-metal
 strip         = true    # Nettoie le binaire de tous les symboles de debug inutiles en production
+
+
+[package.metadata.docs.rs]
+default-target = "thumbv8m.main-none-eabihf"
+targets = ["thumbv8m.main-none-eabihf"]
+no-default-features = true
+features = ["rp235xa"]
