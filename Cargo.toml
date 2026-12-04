@@ -1,55 +1,57 @@
 # Copyright (C) 2026 Jorge Andre Castro
-# GPL-2.0-or-later
+
 
 [package]
-name          = "embassy-ky023-joystick"
+name          = "hazard3-ky023-joystick"
 version       = "0.2.0"
 edition       = "2024"
 authors       = ["Jorge Andre Castro <georgeandrec@gmail.com>"]
-description   = "Driver asynchrone no_std pour le joystick double-axe KY-023 (PS2), permettant la lecture des axes X/Y via ADC et du bouton SW via GPIO avec Embassy."
+description   = "Async no_std KY-023 joystick driver for Rp Riscv ( Hazard3 async project ), with optional upstream Embassy support."
 readme        = "README.md"
-license       = "GPL-2.0-or-later"
-repository    = "https://github.com/jorgeandrecastro/embassy-ky023-joystick"
-documentation = "https://docs.rs/embassy-ky023-joystick"
-keywords      = ["embassy", "adc", "joystick", "ky023", "robotics"]
+license       = "MIT OR Apache-2.0"
+
+repository    = "https://github.com/jorgeandrecastro/hazard3-ky023-joystick"
+documentation = "https://docs.rs/hazard3-ky023-joystick"
+keywords      = ["hazard3", "adc", "joystick", "ky023", "robotics"]
 categories    = ["embedded", "no-std", "hardware-support"]
 
 [lib]
-name = "embassy_ky023_joystick"
+name = "hazard3_ky023_joystick"
 path = "src/lib.rs"
 
 [dependencies]
-# Framework Embassy pour la gestion asynchrone des périphériques sur RP2040/RP2350
-embassy-rp         = { version = "0.10" }
-# Racine carrée f32 Newton-Raphson, no_std, sans unsafe (Jorge Andre Castro)
-embedded-f32-sqrt  = { version = "0.1" }
-# Trigonométrie f32 no_std : atan2, asin, acos, sin, cos (Jorge Andre Castro)
-embedded-trig-f32  = { version = "0.1" }
-# Framework de logging optionnel (v1.0 requis pour la stabilité avec Embassy)
+hazard3-rp-backend = { package = "hazard3-rp", version = "0.2", optional = true }
+embassy-rp         = { version = "0.10", optional = true }
+# Newton-Raphson f32 square root, no_std, without unsafe (Jorge Andre Castro)
+embedded-f32-sqrt  = { version = "1.0.0" }
+# no_std f32 trigonometry: atan2, asin, acos, sin, cos (Jorge Andre Castro)
+embedded-trig-f32  = { version = "0.4" }
+# Optional logging framework (v1.0 required for stability with Embassy)
 defmt              = { version = "1.0", optional = true }
 
 [features]
-default = []
+default = ["hal-hazard3", "rp235xa"]
 
-# Passerelles matérielles (Pass-through) permettant à l'utilisateur final
-# de lier le driver à l'architecture exacte de sa cible (Pico 1 ou Pico 2).
-rp2040  = ["embassy-rp/rp2040"]
-rp235xa = ["embassy-rp/rp235xa"]
-rp235xb = ["embassy-rp/rp235xb"]
+hal-hazard3 = ["dep:hazard3-rp-backend"]
+hal-upstream = ["dep:embassy-rp"]
+rp2040  = ["embassy-rp?/rp2040"]
+rp235xa = ["hazard3-rp-backend?/rp235xa", "embassy-rp?/rp235xa"]
+rp235xb = ["hazard3-rp-backend?/rp235xb", "embassy-rp?/rp235xb"]
+rp235x  = ["rp235xa"]
 
-# Activation du support de debug et de formatage des erreurs via defmt
+# Enable debug and error formatting via defmt
 defmt   = ["dep:defmt"]
 
 [profile.release]
-opt-level     = "z"     # Optimisation stricte pour minimiser l'empreinte mémoire (Flash)
-lto           = true    # Link-Time Optimization pour éliminer le code mort entre les crates
-codegen-units = 1       # Contraint la génération à une seule unité pour maximiser l'efficacité LTO
-panic         = "abort" # Pas de unwinding (déroulement de pile), obligatoire en bare-metal
-strip         = true    # Nettoie le binaire de tous les symboles de debug inutiles en production
+opt-level     = "z"     # Optimize for a small flash footprint
+lto           = true    # Link-time optimization removes dead code across crates
+codegen-units = 1       # Use a single codegen unit to maximize LTO effectiveness
+panic         = "abort" # Disable unwinding, as required on bare metal
+strip         = true    # Remove debug symbols from production binaries
 
 
 [package.metadata.docs.rs]
-default-target = "thumbv8m.main-none-eabihf"
-targets = ["thumbv8m.main-none-eabihf"]
+default-target = "riscv32imac-unknown-none-elf"
+targets = ["riscv32imac-unknown-none-elf"]
 no-default-features = true
-features = ["rp235xa"]
+features = ["hal-hazard3", "rp235xa"]

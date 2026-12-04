@@ -1,51 +1,50 @@
-//! Gestion des erreurs du driver KY-023.
+//! Error handling for the KY-023 driver.
 //!
-//! [`JoystickError`] encapsule les erreurs pouvant survenir lors des lectures ADC.
-//! La broche GPIO (`Input` d'Embassy) est infaillible : elle n'est donc pas représentée ici.
+//! [`JoystickError`] wraps errors that can occur during ADC reads.
+//! GPIO input reads are infallible and are therefore not represented here.
 
 #[cfg(feature = "defmt")]
 use defmt::Format;
 
-/// Erreurs pouvant survenir lors de l'utilisation du driver KY-023.
+/// Errors that can occur when using the KY-023 driver.
 ///
-/// # Paramètre générique
+/// # Generic parameter
 ///
-/// * `AdcErr` : type d'erreur retourné par `embassy_rp::adc::Adc::read`
-///   (concrètement `embassy_rp::adc::Error`).
+/// * `AdcErr`: ADC error type from the selected HAL.
 ///
-/// # Exemple
+/// # Example
 ///
-/// ```rust,no_run
+/// ```rust,ignore
 /// match joystick.read().await {
-///     Ok(state)                          => { /* traiter */ }
-///     Err(JoystickError::AdcError(e))    => { /* panne ADC */ }
-///     Err(JoystickError::InvalidConfig { field }) => { /* config invalide */ }
+///     Ok(state)                          => { /* handle state */ }
+///     Err(JoystickError::AdcError(e))    => { /* ADC failure */ }
+///     Err(JoystickError::InvalidConfig { field }) => { /* invalid configuration */ }
 /// }
 /// ```
 #[derive(Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "defmt", derive(Format))]
 #[non_exhaustive]
 pub enum JoystickError<AdcErr> {
-    /// Une conversion ADC a échoué sur l'un des axes (X ou Y).
+    /// An ADC conversion failed for one of the axes (X or Y).
     AdcError(AdcErr),
 
-    /// La configuration fournie est invalide.
+    /// The supplied configuration is invalid.
     ///
-    /// * `field` : nom du champ de configuration invalide (ex : `"deadzone"`)
+    /// * `field`: name of the invalid configuration field (e.g. `"deadzone"`).
     InvalidConfig {
-        /// Nom du champ invalide.
+        /// Name of the invalid field.
         field: &'static str,
     },
 }
 
 impl<AdcErr> JoystickError<AdcErr> {
-    /// Retourne `true` si l'erreur provient de l'ADC.
+    /// Returns `true` if the error originated from the ADC.
     #[inline]
     pub fn is_adc_error(&self) -> bool {
         matches!(self, JoystickError::AdcError(_))
     }
 
-    /// Retourne `true` si l'erreur est due à une configuration invalide.
+    /// Returns `true` if the error is due to an invalid configuration.
     #[inline]
     pub fn is_config_error(&self) -> bool {
         matches!(self, JoystickError::InvalidConfig { .. })

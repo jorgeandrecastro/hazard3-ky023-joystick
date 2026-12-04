@@ -1,46 +1,46 @@
-//! Configuration du driver KY-023.
+//! KY-023 driver configuration.
 //!
-//! [`JoystickConfig`] regroupe tous les paramètres ajustables du driver :
-//! résolution ADC, zone morte et comportement de normalisation.
+//! [`JoystickConfig`] contains the driver's adjustable settings: ADC
+//! resolution, deadzone, and normalization behavior.
 
 use crate::error::JoystickError;
 
-// ── Feature defmt ─────────────────────────────────────────────────────────────
+// ── defmt feature ─────────────────────────────────────────────────────────────
 
 #[cfg(feature = "defmt")]
 use defmt::Format;
 
-// ── Résolution ADC ────────────────────────────────────────────────────────────
+// ── ADC resolution ────────────────────────────────────────────────────────────
 
-/// Résolution du convertisseur ADC utilisé pour lire les axes.
+/// Resolution of the ADC used to read the axes.
 ///
-/// Détermine la valeur maximale attendue en sortie de l'ADC et donc
-/// le point central utilisé pour la normalisation.
+/// Determines the maximum expected ADC value and the midpoint used for
+/// normalization.
 ///
-/// | Variant | Bits | Valeur max | Centre théorique |
+/// | Variant | Bits | Maximum value | Theoretical center |
 /// |---------|------|------------|-----------------|
 /// | `Bits8`  | 8  | 255        | 127             |
 /// | `Bits10` | 10 | 1023       | 511             |
 /// | `Bits12` | 12 | 4095       | 2047            |
 /// | `Bits16` | 16 | 65535      | 32767           |
 ///
-/// Le RP2040 et le RP2350 utilisent un ADC 12 bits nativement ;
-/// Embassy peut retourner des valeurs 12 bits dans un `u16`.
+/// RP2040 and RP2350 use a native 12-bit ADC; the HAL returns 12-bit values
+/// in a `u16`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(feature = "defmt", derive(Format))]
 pub enum AdcResolution {
-    /// ADC 8 bits : valeurs dans `[0, 255]`
+    /// 8-bit ADC: values in `[0, 255]`.
     Bits8,
-    /// ADC 10 bits :valeurs dans `[0, 1023]`
+    /// 10-bit ADC: values in `[0, 1023]`.
     Bits10,
-    /// ADC 12 bits :valeurs dans `[0, 4095]` (**défaut RP2040/RP2350**)
+    /// 12-bit ADC: values in `[0, 4095]` (**RP2040/RP2350 default**).
     Bits12,
-    /// ADC 16 bits : valeurs dans `[0, 65535]`
+    /// 16-bit ADC: values in `[0, 65535]`.
     Bits16,
 }
 
 impl AdcResolution {
-    /// Valeur maximale pour cette résolution.
+    /// Maximum value for this resolution.
     #[inline]
     pub const fn max_value(self) -> u16 {
         match self {
@@ -51,7 +51,7 @@ impl AdcResolution {
         }
     }
 
-    /// Valeur du centre théorique (midpoint) pour cette résolution.
+    /// Theoretical center (midpoint) for this resolution.
     #[inline]
     pub const fn center(self) -> u16 {
         self.max_value() / 2
@@ -59,48 +59,48 @@ impl AdcResolution {
 }
 
 impl Default for AdcResolution {
-    /// Résolution par défaut : 12 bits (RP2040/RP2350).
+    /// Default resolution: 12 bits (RP2040/RP2350).
     fn default() -> Self {
         AdcResolution::Bits12
     }
 }
 
-// ── Configuration principale ──────────────────────────────────────────────────
+// ── Main configuration ────────────────────────────────────────────────────────
 
-/// Configuration du driver joystick KY-023.
+/// KY-023 joystick driver configuration.
 ///
-/// Utilisez [`JoystickConfig::default()`] pour les réglages standards,
-/// ou construisez une configuration personnalisée avec le builder.
+/// Use [`JoystickConfig::default()`] for standard settings, or construct a
+/// custom configuration with the builder.
 ///
-/// # Exemple
+/// # Example
 ///
 /// ```rust,no_run
-/// use embassy_ky023_joystick::{JoystickConfig, AdcResolution};
+/// use hazard3_ky023_joystick::{JoystickConfig, AdcResolution};
 ///
-/// // Configuration par défaut (12 bits, zone morte 5 %)
+/// // Default configuration (12 bits, 5% deadzone)
 /// let config = JoystickConfig::default();
 ///
-/// // Configuration personnalisée
+/// // Custom configuration
 /// let config = JoystickConfig::builder()
 ///     .resolution(AdcResolution::Bits12)
-///     .deadzone(0.08)   // 8 % de zone morte
-///     .build()
-///     .expect("configuration valide");
+///     .deadzone(0.08)   // 8% deadzone
+///     .build::<()>()
+///     .expect("valid configuration");
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[cfg_attr(feature = "defmt", derive(Format))]
 pub struct JoystickConfig {
-    /// Résolution de l'ADC utilisé pour les axes X et Y.
+    /// Resolution of the ADC used for the X and Y axes.
     pub(crate) resolution: AdcResolution,
 
-    /// Zone morte en fraction de la plage totale `[0.0, 0.5[`.
+    /// Deadzone as a fraction of the full range, `[0.0, 0.5)`.
     ///
-    /// Les valeurs normalisées dont la magnitude est inférieure à ce seuil
-    /// sont ramenées à `0.0` pour filtrer le bruit mécanique au repos.
+    /// Normalized values whose magnitude is below this threshold are set to
+    /// `0.0` to filter mechanical noise at rest.
     ///
-    /// - `0.0` → aucune zone morte (comportement brut)
-    /// - `0.05` → 5 % de zone morte (**valeur par défaut**)
-    /// - `0.15` → 15 % (joysticks très imprécis)
+    /// - `0.0` → no deadzone (raw behavior)
+    /// - `0.05` → 5% deadzone (**default**)
+    /// - `0.15` → 15% (very imprecise joysticks)
     pub(crate) deadzone: f32,
 }
 
@@ -114,20 +114,20 @@ impl Default for JoystickConfig {
 }
 
 impl JoystickConfig {
-    /// Retourne la résolution ADC configurée.
+    /// Returns the configured ADC resolution.
     #[inline]
     pub fn resolution(&self) -> AdcResolution { self.resolution }
 
-    /// Retourne la zone morte configurée.
+    /// Returns the configured deadzone.
     #[inline]
     pub fn deadzone(&self) -> f32 { self.deadzone }
-    /// Valide la configuration et retourne une erreur si un champ est hors limites.
+    /// Validates the configuration and returns an error if a field is out of range.
     ///
-    /// Appelé automatiquement par [`JoystickConfigBuilder::build`].
+    /// Called automatically by [`JoystickConfigBuilder::build`].
     ///
-    /// # Erreurs
+    /// # Errors
     ///
-    /// * `deadzone` doit être dans `[0.0, 0.5[`
+    /// * `deadzone` must be in `[0.0, 0.5)`.
     pub fn validate<A>(&self) -> Result<(), JoystickError<A>> {
         if self.deadzone < 0.0 || self.deadzone >= 0.5 {
             return Err(JoystickError::InvalidConfig { field: "deadzone" });
@@ -135,7 +135,7 @@ impl JoystickConfig {
         Ok(())
     }
 
-    /// Retourne un builder pour construire une configuration validée.
+    /// Returns a builder for a validated configuration.
     #[inline]
     pub fn builder() -> JoystickConfigBuilder {
         JoystickConfigBuilder::default()
@@ -144,15 +144,17 @@ impl JoystickConfig {
 
 // ── Builder ───────────────────────────────────────────────────────────────────
 
-/// Builder pour [`JoystickConfig`] avec validation à la construction.
+/// Builder for [`JoystickConfig`] with validation at construction.
 ///
-/// # Exemple
+/// # Example
 ///
 /// ```rust,no_run
+/// use hazard3_ky023_joystick::{JoystickConfig, AdcResolution};
+///
 /// let config = JoystickConfig::builder()
 ///     .resolution(AdcResolution::Bits12)
 ///     .deadzone(0.10)
-///     .build::<embassy_rp::adc::Error>()
+///     .build::<()>()
 ///     .unwrap();
 /// ```
 #[derive(Debug, Default)]
@@ -162,25 +164,25 @@ pub struct JoystickConfigBuilder {
 }
 
 impl JoystickConfigBuilder {
-    /// Définit la résolution ADC.
+    /// Sets the ADC resolution.
     #[inline]
     pub fn resolution(mut self, r: AdcResolution) -> Self {
         self.resolution = Some(r);
         self
     }
 
-    /// Définit la zone morte (fraction de la plage, `[0.0, 0.5[`).
+    /// Sets the deadzone (fraction of the range, `[0.0, 0.5)`).
     #[inline]
     pub fn deadzone(mut self, d: f32) -> Self {
         self.deadzone = Some(d);
         self
     }
 
-    /// Construit la [`JoystickConfig`] après validation.
+    /// Builds the [`JoystickConfig`] after validation.
     ///
-    /// # Erreurs
+    /// # Errors
     ///
-    /// Retourne [`JoystickError::InvalidConfig`] si un paramètre est invalide.
+    /// Returns [`JoystickError::InvalidConfig`] if a parameter is invalid.
     pub fn build<A>(self) -> Result<JoystickConfig, JoystickError<A>> {
         let config = JoystickConfig {
             resolution: self.resolution.unwrap_or_default(),

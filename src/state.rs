@@ -1,41 +1,41 @@
-// Types représentant l'état du joystick KY-023.
+// Types representing the state of the KY-023 joystick.
 //
-// Ce module expose :
-// - [`JoystickState`] : snapshot complet (axes + bouton)
-// - [`Axis`]          : valeurs des axes X et Y (brutes et normalisées)
-// - [`ButtonState`]   : état du bouton SW
+// This module exposes:
+// - [`JoystickState`]: complete snapshot (axes + button)
+// - [`Axis`]: X and Y axis values (raw and normalized)
+// - [`ButtonState`]: SW button state
 
 use crate::config::AdcResolution;
 
-// ── Feature defmt ─────────────────────────────────────────────────────────────
+// ── defmt feature ─────────────────────────────────────────────────────────────
 
 #[cfg(feature = "defmt")]
 use defmt::Format;
 
 // ── ButtonState ───────────────────────────────────────────────────────────────
 
-/// État du bouton poussoir SW du KY-023.
+/// State of the KY-023 SW push button.
 ///
-/// Le bouton est **actif bas** sur le module KY-023 :
+/// The button is **active low** on the KY-023 module:
 /// - Signal = GND → [`ButtonState::Pressed`]
 /// - Signal = VCC → [`ButtonState::Released`]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(feature = "defmt", derive(Format))]
 pub enum ButtonState {
-    /// Bouton enfoncé (signal bas, GND).
+    /// Button pressed (low signal, GND).
     Pressed,
-    /// Bouton relâché (signal haut, VCC via pull-up).
+    /// Button released (high signal, VCC via pull-up).
     Released,
 }
 
 impl ButtonState {
-    /// Retourne `true` si le bouton est enfoncé.
+    /// Returns `true` if the button is pressed.
     #[inline]
     pub fn is_pressed(self) -> bool {
         self == ButtonState::Pressed
     }
 
-    /// Retourne `true` si le bouton est relâché.
+    /// Returns `true` if the button is released.
     #[inline]
     pub fn is_released(self) -> bool {
         self == ButtonState::Released
@@ -44,38 +44,38 @@ impl ButtonState {
 
 // ── Axis ──────────────────────────────────────────────────────────────────────
 
-/// Valeurs des axes X et Y du joystick.
+/// Joystick X and Y axis values.
 ///
-/// Conserve à la fois les valeurs brutes ADC et les valeurs normalisées.
-/// La normalisation mappe la plage `[0, max]` vers `[-1.0, +1.0]` avec
-/// application optionnelle d'une zone morte autour du centre.
+/// Holds both raw ADC values and normalized values. Normalization maps the
+/// range `[0, max]` to `[-1.0, +1.0]`, optionally applying a deadzone around
+/// the center.
 ///
-/// ## Conventions d'axe
+/// ## Axis conventions
 ///
-/// | Direction | Axe X | Axe Y |
+/// | Direction | X axis | Y axis |
 /// |-----------|-------|-------|
-/// | Gauche    | -1.0  |  0.0  |
-/// | Droite    | +1.0  |  0.0  |
-/// | Bas       |  0.0  | -1.0  |
-/// | Haut      |  0.0  | +1.0  |
-/// | Centre    |  0.0  |  0.0  |
+/// | Left      | -1.0  |  0.0  |
+/// | Right     | +1.0  |  0.0  |
+/// | Down      |  0.0  | -1.0  |
+/// | Up        |  0.0  | +1.0  |
+/// | Center    |  0.0  |  0.0  |
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[cfg_attr(feature = "defmt", derive(Format))]
 pub struct Axis {
-    /// Valeur ADC brute de l'axe X (`[0, max_resolution]`).
+    /// Raw ADC value for the X axis (`[0, max_resolution]`).
     pub raw_x: u16,
-    /// Valeur ADC brute de l'axe Y (`[0, max_resolution]`).
+    /// Raw ADC value for the Y axis (`[0, max_resolution]`).
     pub raw_y: u16,
-    /// Valeur normalisée de l'axe X (`[-1.0, +1.0]`), zone morte appliquée.
+    /// Normalized X-axis value (`[-1.0, +1.0]`), with deadzone applied.
     pub x: f32,
-    /// Valeur normalisée de l'axe Y (`[-1.0, +1.0]`), zone morte appliquée.
+    /// Normalized Y-axis value (`[-1.0, +1.0]`), with deadzone applied.
     pub y: f32,
 }
 
 impl Axis {
-    /// Construit un [`Axis`] depuis les valeurs ADC brutes.
+    /// Constructs an [`Axis`] from raw ADC values.
     ///
-    /// Applique la normalisation et la zone morte selon la résolution fournie.
+    /// Applies normalization and the deadzone using the supplied resolution.
     pub(crate) fn from_raw(
         raw_x:      u16,
         raw_y:      u16,
@@ -87,35 +87,35 @@ impl Axis {
         Self { raw_x, raw_y, x, y }
     }
 
-    /// Retourne les valeurs normalisées sous forme de tuple `(x, y)`.
+    /// Returns the normalized values as an `(x, y)` tuple.
     ///
-    /// Chaque valeur est dans `[-1.0, +1.0]`.
+    /// Each value is in `[-1.0, +1.0]`.
     #[inline]
     pub fn normalized(self) -> (f32, f32) {
         (self.x, self.y)
     }
 
-    /// Retourne `true` si le joystick est en position de repos (dans la zone morte).
+    /// Returns `true` if the joystick is at rest (within the deadzone).
     ///
-    /// Utilise une comparaison par epsilon plutôt que `== 0.0` pour rester
-    /// robuste si la logique de normalisation évolue.
+    /// Uses an epsilon comparison instead of `== 0.0` to remain robust if the
+    /// normalization logic changes.
     #[inline]
     pub fn is_centered(self) -> bool {
         self.x.abs() < f32::EPSILON && self.y.abs() < f32::EPSILON
     }
 
-    /// Retourne la magnitude du vecteur `(x, y)` dans `[0.0, √2]`.
+    /// Returns the magnitude of the `(x, y)` vector in `[0.0, √2]`.
     ///
-    /// Utile pour détecter l'intensité du déplacement indépendamment de la direction.
-    /// Délègue à [`embedded_f32_sqrt`] — Newton-Raphson, no_std, sans FPU requise.
+    /// Useful for detecting displacement independently of direction.
+    /// Delegates to [`embedded_f32_sqrt`] — Newton-Raphson, no_std, no FPU required.
     #[inline]
     pub fn magnitude(self) -> f32 {
         sqrt_f32(self.x * self.x + self.y * self.y)
     }
 
-    /// Retourne l'angle en radians dans `[-π, +π]` (axes mathématiques conventionnels).
+    /// Returns the angle in radians in `[-π, +π]` (conventional mathematical axes).
     ///
-    /// Retourne `0.0` si le joystick est centré.
+    /// Returns `0.0` if the joystick is centered.
     #[inline]
     pub fn angle_radians(self) -> f32 {
         atan2_f32(self.y, self.x)
@@ -124,34 +124,34 @@ impl Axis {
 
 // ── JoystickState ─────────────────────────────────────────────────────────────
 
-/// Snapshot complet de l'état du joystick KY-023 à un instant T.
+/// Complete snapshot of the KY-023 joystick state at a point in time.
 ///
-/// Combine les axes X/Y et l'état du bouton SW dans une structure immuable.
+/// Combines the X/Y axes and SW button state in an immutable structure.
 ///
-/// # Exemple
+/// # Example
 ///
-/// ```rust,no_run
+/// ```rust,ignore
 /// let state = joystick.read().await?;
 ///
-/// // Valeurs normalisées
+/// // Normalized values
 /// let (x, y) = state.normalized();
 ///
-/// // Bouton
+/// // Button
 /// if state.button_pressed() {
-///     // action bouton
+///     // Handle the button
 /// }
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[cfg_attr(feature = "defmt", derive(Format))]
 pub struct JoystickState {
-    /// Axes X et Y avec leurs valeurs brutes et normalisées.
+    /// X and Y axes with their raw and normalized values.
     pub axis: Axis,
-    /// État du bouton SW.
+    /// SW button state.
     pub button: ButtonState,
 }
 
 impl JoystickState {
-    /// Construit un [`JoystickState`] depuis les données brutes.
+    /// Constructs a [`JoystickState`] from raw data.
     pub(crate) fn new(
         raw_x:      u16,
         raw_y:      u16,
@@ -165,72 +165,71 @@ impl JoystickState {
         }
     }
 
-    /// Retourne les valeurs normalisées des axes `(x, y)` dans `[-1.0, +1.0]`.
+    /// Returns the normalized axis values `(x, y)` in `[-1.0, +1.0]`.
     #[inline]
     pub fn normalized(self) -> (f32, f32) {
         self.axis.normalized()
     }
 
-    /// Retourne `true` si le bouton SW est enfoncé.
+    /// Returns `true` if the SW button is pressed.
     #[inline]
     pub fn button_pressed(self) -> bool {
         self.button.is_pressed()
     }
 
-    /// Retourne `true` si le joystick est en position de repos et le bouton relâché.
+    /// Returns `true` if the joystick is at rest and the button is released.
     #[inline]
     pub fn is_idle(self) -> bool {
         self.axis.is_centered() && self.button.is_released()
     }
 }
 
-// ── Utilitaires mathématiques no_std ─────────────────────────────────────────
+// ── no_std math utilities ────────────────────────────────────────────────────
 
-/// Normalise une valeur ADC brute vers `[-1.0, +1.0]` avec zone morte.
+/// Normalizes a raw ADC value to `[-1.0, +1.0]` with a deadzone.
 ///
-/// ## Symétrie
+/// ## Symmetry
 ///
-/// L'ADC 12 bits retourne `[0, 4095]`, centre théorique = `2047` (division entière).
-/// La plage positive (`2048` pas) et négative (`2047` pas) diffèrent d'un LSB.
-/// On utilise un seul diviseur `half = max / 2.0` (flottant) pour les deux côtés,
-/// ce qui garantit une pente identique et `normalize(0) == -1.0`, `normalize(max) == +1.0`.
+/// The 12-bit ADC returns `[0, 4095]`, with theoretical center `2047` (integer division).
+/// The positive (`2048` steps) and negative (`2047` steps) ranges differ by one LSB.
+/// A single divisor, `half = max / 2.0` (floating point), is used for both sides,
+/// ensuring identical slopes and `normalize(0) == -1.0`, `normalize(max) == +1.0`.
 ///
-/// ## Zone morte
+/// ## Deadzone
 ///
-/// Les valeurs dont la magnitude normalisée est inférieure à `deadzone` sont
-/// ramenées à `0.0`. La plage restante est re-normalisée pour que `±1.0`
-/// reste atteignable. Si `deadzone` est proche de `1.0` (configuration invalide
-/// passée directement via les champs publics), le diviseur est protégé contre
-/// une division par zéro ou quasi-zéro.
+/// Values whose normalized magnitude is less than `deadzone` are set to `0.0`.
+/// The remaining range is rescaled so that `±1.0` remains reachable. If
+/// `deadzone` is close to `1.0`, the divisor is protected against division by
+/// zero or a near-zero value.
 fn normalize(raw: u16, resolution: AdcResolution, deadzone: f32) -> f32 {
     let max  = resolution.max_value() as f32;
-    let half = max * 0.5; // diviseur symétrique pour les deux côtés
+    let half = max * 0.5; // symmetric divisor for both sides
 
-    // Mappage linéaire symétrique vers [-1.0, +1.0]
+    // Symmetric linear mapping to [-1.0, +1.0]
     let norm = ((raw as f32 - half) / half).max(-1.0).min(1.0);
 
-    // Application de la zone morte avec re-normalisation
+    // Apply the deadzone and rescale
     if norm.abs() < deadzone {
         0.0
     } else {
         let sign  = if norm >= 0.0 { 1.0_f32 } else { -1.0_f32 };
-        // Protection contre deadzone pathologique (champs publics non validés)
+        // Protect against a pathological deadzone
         let scale = (1.0 - deadzone).max(f32::EPSILON);
         sign * ((norm.abs() - deadzone) / scale).min(1.0)
     }
 }
 
-/// Délègue à `embedded_f32_sqrt::sqrt`.
-/// Retourne `0.0` pour les entrées négatives ou NaN (ne peut pas survenir
-/// ici car `magnitude()` passe toujours `x² + y² ≥ 0`).
+/// Delegates to `embedded_f32_sqrt::sqrt`.
+/// Returns `0.0` for negative or NaN inputs (which cannot occur here because
+/// `magnitude()` always passes `x² + y² ≥ 0`).
 #[inline]
 fn sqrt_f32(x: f32) -> f32 {
-    // sqrt(x) est défini pour x ≥ 0 ; les erreurs sont impossibles ici.
+    // sqrt(x) is defined for x ≥ 0; errors are impossible here.
     embedded_f32_sqrt::sqrt(x).unwrap_or(0.0)
 }
 
-/// Délègue à `embedded_trig_f32::atan2`.
-/// Retourne `0.0` si le point est à l'origine (`Undefined`) ou non fini.
+/// Delegates to `embedded_trig_f32::atan2`.
+/// Returns `0.0` if the point is at the origin (`Undefined`) or not finite.
 #[inline]
 fn atan2_f32(y: f32, x: f32) -> f32 {
     embedded_trig_f32::atan2(y, x).unwrap_or(0.0)

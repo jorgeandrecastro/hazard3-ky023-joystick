@@ -1,106 +1,102 @@
-# embassy-ky023-joystick
+[![crates.io](https://img.shields.io/crates/v/hazard3-ky023-joystick.svg)](https://crates.io/crates/hazard3-ky023-joystick)
+[![docs.rs](https://docs.rs/hazard3-ky023-joystick/badge.svg)](https://docs.rs/hazard3-ky023-joystick)
+[![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](LICENSE-MIT)
 
-Driver asynchrone `no_std` pour le module joystick double-axe **KY-023** (compatible PS2),
-conçu pour le framework [Embassy](https://embassy.dev) sur **RP2040** (Raspberry Pi Pico 1)
-et **RP2350** (Raspberry Pi Pico 2).
+# hazard3-ky023-joystick
 
-[![crates.io](https://img.shields.io/crates/v/embassy-ky023-joystick.svg)](https://crates.io/crates/embassy-ky023-joystick)
-[![docs.rs](https://docs.rs/embassy-ky023-joystick/badge.svg)](https://docs.rs/embassy-ky023-joystick)
-[![license](https://img.shields.io/crates/l/embassy-ky023-joystick.svg)](LICENSE)
+An async `no_std` driver for the **KY-023 two-axis analog joystick**. It reads
+the X and Y axes through the RP ADC and the push button through GPIO, with
+normalized axis values and a configurable deadzone. It uses the Hazard3 HAL on
+RP235x RISC-V cores by default, with optional upstream Embassy support on
+RP2040 and RP235x.
 
----
+## At a glance
 
-## Description matérielle
+- Async ADC reads for both joystick axes.
+- Synchronous, active-low button reads.
+- Raw ADC values and normalized `[-1.0, 1.0]` axis values.
+- Configurable ADC resolution and deadzone.
+- `no_std`, allocation-free, and `unsafe`-free.
+- Optional `defmt` formatting support.
+- Select the Hazard3 HAL or upstream Embassy.
 
-Le module KY-023 est un joystick analogique double-axe avec un bouton poussoir intégré.
-Il expose trois signaux :
+## Hardware
 
-| Broche | Type       | Description                                      |
-|--------|------------|--------------------------------------------------|
-| VRx    | Analogique | Axe X : tension proportionnelle à la position    |
-| VRy    | Analogique | Axe Y : tension proportionnelle à la position    |
-| SW     | Numérique  | Bouton actif bas (GND = enfoncé, VCC = relâché)  |
+The KY-023 exposes two analog outputs and an active-low push button:
 
-```
-              ┌──────────────┐
-   GND ───────┤ GND          │
-   VCC ───────┤ +5V          │
-   VRx ───────┤ VRx   KY-023 │
-   VRy ───────┤ VRy          │
-   SW  ───────┤ SW           │
-              └──────────────┘
-```
+| Pin | Signal | Description |
+|---|---|---|
+| `VRx` | Analog | X-axis position |
+| `VRy` | Analog | Y-axis position |
+| `SW` | Digital | Button; low when pressed |
+| `GND` | Power | Common ground |
+| `VCC` | Power | Module supply |
 
----
+Example wiring for Raspberry Pi Pico 1 and Pico 2:
 
-## Câblage recommandé
+| KY-023 | Pico | Function |
+|---|---|---|
+| `GND` | `GND` | Common ground |
+| `VCC` | `3V3(OUT)` | 3.3 V supply |
+| `VRx` | `GP26` / `ADC0` | X-axis |
+| `VRy` | `GP27` / `ADC1` | Y-axis |
+| `SW` | `GP22` | Button input with pull-up |
 
-### Raspberry Pi Pico 1 & 2
+> **Electrical note:** KY-023 boards may be marked `+5V`, but connect `VCC` to
+> 3.3 V when using RP2040/RP235x ADC inputs. Keep the analog outputs within the
+> microcontroller's ADC input voltage range.
 
-| KY-023 | Pico         | Rôle                     |
-|--------|--------------|--------------------------|
-| GND    | GND          | Masse commune            |
-| +5V    | 3V3(OUT)     | Alimentation 3.3 V       |
-| VRx    | GP26 (ADC0)  | Axe X → canal ADC 0      |
-| VRy    | GP27 (ADC1)  | Axe Y → canal ADC 1      |
-| SW     | GP22         | Bouton (pull-up interne)  |
+## Add the dependency
 
-> **Note :** le KY-023 tolère 3.3 V malgré l'étiquette « +5V ».
-> Relier à `3V3(OUT)` évite tout risque de dommage sur le RP2040/RP2350.
+### Hazard3 on RP235xa (default)
 
----
-
-## Fonctionnalités
-
-- **Asynchrone** :`Adc::read` Embassy pour les axes, sans blocage
-- **`no_std`** :zéro allocation, compatible bare-metal
-- **Gestion d'erreurs typée** :`JoystickError<AdcError>`, jamais de `unwrap`
-- **Normalisation symétrique** :valeurs brutes ou normalisées dans `[-1.0, +1.0]`
-- **Zone morte configurable** :filtre le bruit mécanique au repos, re-normalisée
-- **Builder validé** :`JoystickConfig::builder()` avec validation à la construction
-- **defmt optionnel**: logging léger via feature `defmt`
-- **Lecture partielle** : axes seuls ou bouton seul si besoin
-
----
-
-## Installation
-
-Ajoutez dans votre `Cargo.toml` :
+The driver and application must use the same HAL. The dependency below is
+renamed to `embassy-rp` so application code can use the same import path with
+either backend:
 
 ```toml
 [dependencies]
-embassy-ky023-joystick = { version = "0.2", features = ["rp235xa"] }
+hazard3-ky023-joystick = "0.2"
+embassy-rp = { package = "hazard3-rp", version = "0.2", features = ["rp235xa"] }
 ```
 
-Pour le Pico 1 (RP2040) :
+For RP235xb, disable the driver's default features and select `hal-hazard3`
+and `rp235xb`; enable `rp235xb` on the application HAL dependency as well:
 
 ```toml
 [dependencies]
-embassy-ky023-joystick = { version = "0.2", features = ["rp2040"] }
+hazard3-ky023-joystick = { version = "0.2", default-features = false, features = ["hal-hazard3", "rp235xb"] }
+embassy-rp = { package = "hazard3-rp", version = "0.2", features = ["rp235xb"] }
 ```
 
-Avec le support de logging defmt :
+Use the [Hazard3 Async guide](https://github.com/jorgeandrecastro/hazard3-async)
+for the RISC-V target, runtime, executor, and linker setup.
+
+### Upstream Embassy on RP2040
 
 ```toml
 [dependencies]
-embassy-ky023-joystick = { version = "0.2", features = ["rp235xa", "defmt"] }
+hazard3-ky023-joystick = { version = "0.2", default-features = false, features = ["hal-upstream", "rp2040"] }
+embassy-rp = { version = "0.10", features = ["rp2040"] }
 ```
 
-> `embedded-f32-sqrt` et `embedded-trig-f32` sont des dépendances directes
-> du driver (même auteur). Cargo les résout automatiquement.
+For upstream Embassy on RP235x, replace `rp2040` in both dependencies with
+`rp235xa` or `rp235xb`. Select exactly one HAL and one chip. The Hazard3 HAL
+supports RP235x only. To enable `defmt` formatting, add `"defmt"` to the
+driver's features.
 
----
+## Quick start
 
-## Utilisation
+This example reads both axes and the button every 10 ms. It uses the
+`embassy-rp` dependency name shown above and assumes the application has a
+working runtime, executor, linker, panic handler, and `embassy-time`.
 
-### Exemple minimal
-
-```rust
+```rust,ignore
 #![no_std]
 #![no_main]
 
 use embassy_executor::Spawner;
-use embassy_ky023_joystick::{Joystick, JoystickConfig, JoystickError};
+use hazard3_ky023_joystick::{Joystick, JoystickConfig};
 use embassy_rp::adc::{Adc, Channel, Config as AdcConfig};
 use embassy_rp::bind_interrupts;
 use embassy_rp::gpio::{Input, Pull};
@@ -112,286 +108,122 @@ bind_interrupts!(struct Irqs {
 
 #[embassy_executor::main]
 async fn main(_spawner: Spawner) {
-    let p = embassy_rp::init(Default::default());
+    let peripherals = embassy_rp::init(Default::default());
 
-    let adc  = Adc::new(p.ADC, Irqs, AdcConfig::default());
-    let ch_x = Channel::new_pin(p.PIN_26, Pull::None);
-    let ch_y = Channel::new_pin(p.PIN_27, Pull::None);
-    let sw   = Input::new(p.PIN_22, Pull::Up);
-
-    let mut joystick = Joystick::new(adc, ch_x, ch_y, sw, JoystickConfig::default());
+    let adc = Adc::new(peripherals.ADC, Irqs, AdcConfig::default());
+    let x = Channel::new_pin(peripherals.PIN_26, Pull::None);
+    let y = Channel::new_pin(peripherals.PIN_27, Pull::None);
+    let button = Input::new(peripherals.PIN_22, Pull::Up);
+    let mut joystick = Joystick::new(adc, x, y, button, JoystickConfig::default());
 
     loop {
-        match joystick.read().await {
-            Ok(state) => {
-                let (x, y) = state.normalized(); // x, y ∈ [-1.0, +1.0]
-                if state.button_pressed() {
-                    // bouton enfoncé
-                }
-            }
-            Err(JoystickError::AdcError(_e)) => { /* panne ADC */ }
-            Err(_) => {}
+        let state = joystick.read().await.expect("joystick ADC read failed");
+        let (x, y) = state.normalized();
+        if state.button_pressed() {
+            // Handle the pressed button.
         }
+        let _ = (x, y);
         Timer::after_millis(10).await;
     }
 }
 ```
 
-### Configuration personnalisée
+> In Rust code, use the crate identifier `hazard3_ky023_joystick`; Rust
+> identifiers use underscores in place of package-name hyphens.
+> This example stops on ADC errors; production applications can report or
+> recover from them instead.
 
-```rust
-use embassy_ky023_joystick::{JoystickConfig, AdcResolution};
+## Configuration
+
+The default configuration uses the 12-bit ADC resolution and a 5% deadzone.
+Use the builder to select another resolution or deadzone:
+
+```rust,ignore
+use hazard3_ky023_joystick::{AdcResolution, JoystickConfig};
 
 let config = JoystickConfig::builder()
-    .resolution(AdcResolution::Bits12) // natif RP2040/RP2350
-    .deadzone(0.08)                    // 8 % de zone morte
-    .build::<embassy_rp::adc::Error>()
-    .expect("configuration valide");
+    .resolution(AdcResolution::Bits12)
+    .deadzone(0.08)
+    .build::<embassy_rp::adc::Error>()?;
 ```
 
-### Lecture des axes seuls (sans bouton)
-
-```rust
-let axis     = joystick.read_axes().await?;
-let (x, y)   = axis.normalized();
-let magnitude = axis.magnitude();     // intensité du déplacement [0.0, √2]
-let angle     = axis.angle_radians(); // direction en radians [-π, +π]
-```
-
-### Lecture du bouton seul (synchrone, infaillible)
-
-```rust
-use embassy_ky023_joystick::ButtonState;
-
-if joystick.read_button() == ButtonState::Pressed {
-    // action
-}
-```
-
----
-
-## Exemple d'intégration — Défilement de scènes 3D sur SSD1306
-
-Le joystick pilote l'axe X pour naviguer entre les scènes 3D
-(cube, pyramide, octaèdre) et l'axe Y pour ajuster la vitesse de rotation.
-Le bouton SW réinitialise l'angle à zéro.
-
-```rust
-#![no_std]
-#![no_main]
-
-use embassy_executor::Spawner;
-use embassy_ky023_joystick::{Joystick, JoystickConfig};
-use embassy_rp::adc::{Adc, Channel, Config as AdcConfig};
-use embassy_rp::bind_interrupts;
-use embassy_rp::gpio::{Input, Pull};
-use embassy_rp::i2c::{Config as I2cConfig, I2c, InterruptHandler as I2cIrqs};
-use embassy_rp::peripherals::I2C0;
-use embassy_ssd1306::Ssd1306;
-use embassy_ssd1306_graphics::Graphics;
-use embassy_ssd1306_3d::{cube, pyramid, octahedron, rotation_xyz, Camera};
-use embassy_time::Timer;
-use embedded_trig_f32::consts::TAU;
-use {defmt_rtt as _, panic_probe as _};
-use rp2350_linker as _;
-
-bind_interrupts!(struct Irqs {
-    I2C0_IRQ     => I2cIrqs<I2C0>;
-    ADC_IRQ_FIFO => embassy_rp::adc::InterruptHandler;
-});
-
-#[unsafe(export_name = "_defmt_panic")]
-fn forced_defmt_panic() -> ! { panic_probe::hard_fault() }
-
-const FRAME_MS:       u64 = 50;   // 20 FPS
-const NUM_SCENES:     u32 = 3;
-const SCENE_THRESHOLD: f32 = 0.6;
-
-#[embassy_executor::main]
-async fn main(_spawner: Spawner) {
-    let p = embassy_rp::init(Default::default());
-
-    // ── OLED I2C ──────────────────────────────────────────────────────────────
-    let mut i2c_cfg = I2cConfig::default();
-    i2c_cfg.frequency = 400_000;
-    let i2c = I2c::new_async(p.I2C0, p.PIN_5, p.PIN_4, Irqs, i2c_cfg);
-    let mut oled = Ssd1306::new(i2c, 0x3C);
-    oled.init().await.unwrap();
-
-    // ── Joystick KY-023 ───────────────────────────────────────────────────────
-    let adc  = Adc::new(p.ADC, Irqs, AdcConfig::default());
-    let ch_x = Channel::new_pin(p.PIN_26, Pull::None);
-    let ch_y = Channel::new_pin(p.PIN_27, Pull::None);
-    let sw   = Input::new(p.PIN_22, Pull::Up);
-    let mut joystick = Joystick::new(adc, ch_x, ch_y, sw, JoystickConfig::default());
-
-    // ── Scènes 3D ─────────────────────────────────────────────────────────────
-    let cam       = Camera::new(64.0, 32.0, 80.0);
-    let cube_mesh = cube(18.0);
-    let pyr_mesh  = pyramid(16.0, 30.0);
-    let octa_mesh = octahedron(22.0);
-
-    let mut angle:        f32  = 0.0;
-    let mut speed:        f32  = 0.05;
-    let mut scene:        u32  = 0;
-    let mut scene_locked: bool = false;
-
-    loop {
-        // ── Lecture joystick ──────────────────────────────────────────────────
-        if let Ok(state) = joystick.read().await {
-            let (x, y) = state.normalized();
-
-            // Axe Y : vitesse de rotation ([-1, +1] → [0.01, 0.12])
-            speed = (0.065 + y * 0.055).max(0.01).min(0.12);
-
-            // Axe X : changement de scène avec anti-rebond
-            if !scene_locked && x > SCENE_THRESHOLD {
-                scene = (scene + 1) % NUM_SCENES;
-                scene_locked = true;
-            } else if !scene_locked && x < -SCENE_THRESHOLD {
-                scene = (scene + NUM_SCENES - 1) % NUM_SCENES;
-                scene_locked = true;
-            } else if x.abs() < 0.3 {
-                scene_locked = false;
-            }
-
-            // Bouton SW : réinitialise l'angle
-            if state.button_pressed() {
-                angle = 0.0;
-            }
-        }
-
-        // ── Rendu 3D ──────────────────────────────────────────────────────────
-        oled.clear();
-        oled.draw_rect(0, 0, 128, 64, true);
-        {
-            let mut gfx = Graphics::new(&mut oled);
-            let rot = rotation_xyz(angle * 0.7, angle, angle * 0.4);
-            match scene {
-                0 => cube_mesh.draw_wireframe(&mut gfx, &cam, &rot),
-                1 => pyr_mesh.draw_wireframe(&mut gfx, &cam, &rot),
-                _ => octa_mesh.draw_wireframe(&mut gfx, &cam, &rot),
-            }
-        }
-        oled.flush().await.unwrap();
-
-        angle += speed;
-        if angle > TAU { angle -= TAU; }
-
-        Timer::after_millis(FRAME_MS).await;
-    }
-}
-```
-
-**Comportement :**
-
-| Entrée joystick        | Effet                                            |
-|------------------------|--------------------------------------------------|
-| X > +0.6               | Scène suivante (cube → pyramide → octaèdre → …) |
-| X < −0.6               | Scène précédente                                 |
-| Y vers le haut (+1.0)  | Rotation rapide (~0.12 rad/frame)                |
-| Y vers le bas (−1.0)   | Rotation lente (~0.01 rad/frame)                 |
-| Bouton SW enfoncé      | Réinitialise l'angle à 0                         |
-
----
+The deadzone is a fraction in `[0.0, 0.5)`. Values within it are returned as
+zero, and the remaining range is rescaled so the output still reaches `-1.0`
+and `1.0`.
 
 ## API
 
 ### `Joystick<'d>`
 
-| Méthode             | Signature                                          | Description                |
-|---------------------|----------------------------------------------------|----------------------------|
-| `new(...)`          | `→ Self`                                           | Crée le driver             |
-| `read().await`      | `→ Result<JoystickState, JoystickError<AdcError>>` | Lit axes + bouton          |
-| `read_axes().await` | `→ Result<Axis, JoystickError<AdcError>>`          | Lit axes uniquement        |
-| `read_button()`     | `→ ButtonState`                                    | Lit le bouton (synchrone)  |
-| `config()`          | `→ &JoystickConfig`                                | Configuration active       |
-| `set_config(c)`     | `→ ()`                                             | Mise à jour à la volée     |
-| `release()`         | `→ (Adc, Channel, Channel, Input)`                 | Récupère les périphériques |
+| Method | Behavior |
+|---|---|
+| `Joystick::new(adc, x_channel, y_channel, button, config)` | Takes ownership of the ADC, axis channels, button input, and configuration. |
+| `read().await` | Reads both axes and the button; returns `Result<JoystickState, JoystickError<AdcError>>`. |
+| `read_axes().await` | Reads the axes without sampling the button; returns `Result<Axis, JoystickError<AdcError>>`. |
+| `read_button()` | Reads the button synchronously and returns `ButtonState`. |
+| `config()` | Returns a reference to the active `JoystickConfig`. |
+| `set_config(config)` | Replaces the active configuration. |
+| `release()` | Consumes the driver and returns the ADC, channels, and button input. |
 
 ### `JoystickState`
 
-| Méthode            | Description                            |
-|--------------------|----------------------------------------|
-| `normalized()`     | `(x, y)` dans `[-1.0, +1.0]`          |
-| `button_pressed()` | `true` si SW enfoncé                   |
-| `is_idle()`        | `true` si centré et bouton relâché     |
-| `.axis`            | Accès direct à [`Axis`]                |
-| `.button`          | Accès direct à [`ButtonState`]         |
+| Member or method | Behavior |
+|---|---|
+| `normalized()` | Returns `(x, y)` in `[-1.0, 1.0]`. |
+| `button_pressed()` | Returns `true` when the button is pressed. |
+| `is_idle()` | Returns `true` when both axes are centered and the button is released. |
+| `axis` | The `Axis` containing raw and normalized axis values. |
+| `button` | The button's `ButtonState`. |
 
 ### `Axis`
 
-| Méthode            | Description                            |
-|--------------------|----------------------------------------|
-| `normalized()`     | `(x, y)` dans `[-1.0, +1.0]`          |
-| `is_centered()`    | `true` si dans la zone morte           |
-| `magnitude()`      | Intensité du déplacement `[0.0, √2]`   |
-| `angle_radians()`  | Direction en radians `[-π, +π]`        |
-| `.raw_x`, `.raw_y` | Valeurs ADC brutes `[0, 4095]`         |
+| Member or method | Behavior |
+|---|---|
+| `normalized()` | Returns `(x, y)` in `[-1.0, 1.0]`. |
+| `is_centered()` | Returns `true` when both axes fall within the configured deadzone. |
+| `magnitude()` | Returns displacement magnitude in `[0.0, √2]`. |
+| `angle_radians()` | Returns the direction in radians in `[-π, π]`. |
+| `raw_x`, `raw_y` | Raw `u16` ADC readings. |
+| `x`, `y` | Normalized `f32` axis readings. |
 
-### `JoystickConfig`
+### `JoystickConfig` and `JoystickError`
 
-| Méthode          | Description                                  |
-|------------------|----------------------------------------------|
-| `default()`      | 12 bits, zone morte 5 %                      |
-| `builder()`      | Démarre le builder validé                    |
-| `resolution()`   | Retourne la résolution configurée            |
-| `deadzone()`     | Retourne la zone morte configurée            |
+`JoystickConfig::default()` selects 12-bit resolution and a 5% deadzone.
+`JoystickConfig::builder()` creates a `JoystickConfigBuilder`; its `build`
+method validates the configuration and returns `JoystickError::InvalidConfig`
+for an invalid field.
 
-### `JoystickError<AdcErr>`
+`JoystickError<AdcError>` has two variants:
 
-| Variant                   | Cause                               |
-|---------------------------|-------------------------------------|
-| `AdcError(e)`             | Conversion ADC échouée              |
-| `InvalidConfig { field }` | Paramètre de configuration invalide |
-
----
+- `AdcError(error)` when an ADC conversion fails.
+- `InvalidConfig { field }` when configuration validation fails.
 
 ## Features
 
-| Feature   | Description                                 | Défaut |
-|-----------|---------------------------------------------|--------|
-| `rp2040`  | Active le support RP2040 via `embassy-rp`   | non    |
-| `rp235xa` | Active le support RP2350A via `embassy-rp`  | non    |
-| `rp235xb` | Active le support RP2350B via `embassy-rp`  | non    |
-| `defmt`   | Active le logging via `defmt`               | non    |
+| Feature | Purpose |
+|---|---|
+| `hal-hazard3` | Selects the Hazard3 HAL (RP235x only). |
+| `hal-upstream` | Selects upstream Embassy. |
+| `rp2040` | Selects RP2040 for upstream Embassy. |
+| `rp235xa` | Selects RP235xa. |
+| `rp235xb` | Selects RP235xb. |
+| `rp235x` | Alias for `rp235xa`. |
+| `defmt` | Enables `defmt` formatting for public data and error types. |
 
----
+The default features are `hal-hazard3` and `rp235xa`. Select exactly one HAL
+and one chip, and do not mix types from different HALs.
 
-## Zone morte
+## Compatibility
 
-La zone morte (`deadzone`) filtre le bruit électronique et mécanique
-au repos. Elle est exprimée en fraction de la plage totale.
+| Component | Support |
+|---|---|
+| `hazard3-rp` | `0.2` (RP235x RISC-V) |
+| `embassy-rp` | `0.10` |
+| Microcontrollers | RP2040, RP235xa, RP235xb |
+| Rust edition | 2024 |
+| Standard library | Not required (`no_std`) |
 
-```
-Valeur brute ADC (12 bits) :
-  0 ──────── 2047.5 ──────── 4095
-             center (f32)
+## License
 
-Après normalisation (deadzone = 5 %) :
- -1.0 ──── -0.05 │ 0.0 │ +0.05 ──── +1.0
-                deadzone
-```
-
-La normalisation est **symétrique** : le diviseur `max × 0.5` est identique
-des deux côtés, garantissant des pentes égales vers `−1.0` et `+1.0`.
-La plage restante est re-normalisée pour que `±1.0` soit toujours atteint.
-
----
-
-## Compatibilité
-
-| Carte                           | Feature requis |
-|---------------------------------|----------------|
-| Raspberry Pi Pico (RP2040)      | `rp2040`       |
-| Raspberry Pi Pico 2 (RP2350A)   | `rp235xa`      |
-| Raspberry Pi Pico 2W (RP2350B)  | `rp235xb`      |
-
----
-
-## Licence
-
-Ce projet est distribué sous licence **GPL-2.0-or-later**.
-Voir le fichier [LICENSE](LICENSE) pour les détails.
-
-Copyright (C) 2026 Jorge Andre Castro
+Licensed under either the [Apache License 2.0](LICENSE-APACHE) or the
+[MIT License](LICENSE-MIT), at your option.

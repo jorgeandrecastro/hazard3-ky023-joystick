@@ -1,109 +1,69 @@
-//! # embassy-ky023-joystick
+//! # hazard3-ky023-joystick
 //!
-//! Driver asynchrone `no_std` pour le module joystick double-axe **KY-023** (compatible PS2),
-//! conçu pour fonctionner avec le framework [Embassy](https://embassy.dev) sur RP2040 / RP2350.
+//! Async `no_std` driver for the two-axis KY-023 joystick.
 //!
-//! ## Description matérielle
+//! The default features select the Hazard3 HAL on RP235xa. The upstream
+//! Embassy HAL is also supported on RP2040 and RP235x. Select exactly one HAL
+//! and one chip, and use that HAL's ADC and GPIO types in the application.
 //!
-//! Le KY-023 expose :
-//! - **VRx** : tension analogique représentant l'axe X (0 V = gauche, VCC = droite)
-//! - **VRy** : tension analogique représentant l'axe Y (0 V = bas,   VCC = haut)
-//! - **SW**  : bouton poussoir actif bas (appui = GND, repos = VCC via pull-up)
+//! The driver reads both analog axes asynchronously and the active-low button
+//! synchronously. See the [README](https://github.com/jorgeandrecastro/hazard3-ky023-joystick)
+//! for wiring, setup, and examples.
 //!
-//! ```text
-//!              ┌──────────────┐
-//!   GND ───────┤ GND          │
-//!   VCC ───────┤ +5V          │
-//!   VRx ───────┤ VRx   KY-023 │
-//!   VRy ───────┤ VRy          │
-//!   SW  ───────┤ SW           │
-//!              └──────────────┘
-//! ```
-//!
-//! ## Caractéristiques
-//!
-//! - ✅ **Asynchrone** :`embassy_rp::adc::Adc::read` pour les axes
-//! - ✅ **`no_std`** : aucune allocation, zéro dépendance à `std`
-//! - ✅ **Gestion d'erreurs** : enum [`JoystickError`] typé, jamais de `unwrap`
-//! - ✅ **Normalisation** : valeurs brutes ou normalisées `[-1.0, +1.0]`
-//! - ✅ **Zone morte configurable** : filtre le bruit mécanique au centre
-//! - ✅ **defmt optionnel** : logging léger activé via feature `defmt`
-//!
-//! ## Câblage recommandé (Raspberry Pi Pico)
-//!
-//! | KY-023 | Pico         | Rôle               |
-//! |--------|--------------|--------------------|
-//! | GND    | GND          | Masse commune      |
-//! | +5V    | 3V3(OUT)     | Alimentation 3.3 V |
-//! | VRx    | GP26 (ADC0)  | Axe X analogique   |
-//! | VRy    | GP27 (ADC1)  | Axe Y analogique   |
-//! | SW     | GP22         | Bouton (pull-up)    |
-//!
-//! ## Exemple minimal
-//!
-//! ```rust,no_run
-//! use embassy_ky023_joystick::{Joystick, JoystickConfig};
-//! use embassy_rp::adc::{Adc, Channel, Config as AdcConfig};
-//! use embassy_rp::gpio::{Input, Pull};
-//!
-//! #[embassy_executor::main]
-//! async fn main(_spawner: embassy_executor::Spawner) {
-//!     let p = embassy_rp::init(Default::default());
-//!
-//!     let adc  = Adc::new(p.ADC, embassy_rp::interrupt::ADC_IRQ_FIFO, AdcConfig::default());
-//!     let ch_x = Channel::new_pin(p.PIN_26, Pull::None);
-//!     let ch_y = Channel::new_pin(p.PIN_27, Pull::None);
-//!     let sw   = Input::new(p.PIN_22, Pull::Up);
-//!
-//!     let mut joystick = Joystick::new(adc, ch_x, ch_y, sw, JoystickConfig::default());
-//!
-//!     loop {
-//!         match joystick.read().await {
-//!             Ok(state) => {
-//!                 let (x, y)  = state.normalized();
-//!                 let pressed = state.button_pressed();
-//!             }
-//!             Err(e) => { /* gérer JoystickError */ }
-//!         }
-//!         embassy_time::Timer::after_millis(10).await;
-//!     }
-//! }
-//! ```
 
 #![no_std]
 #![deny(missing_docs)]
 #![forbid(unsafe_code)]
 
-// ── Modules internes ──────────────────────────────────────────────────────────
+// ── Internal modules ──────────────────────────────────────────────────────────
 
 mod config;
 mod error;
 mod state;
 
-// ── Ré-exports publics ────────────────────────────────────────────────────────
+// ── Public re-exports ─────────────────────────────────────────────────────────
 
 pub use config::{AdcResolution, JoystickConfig, JoystickConfigBuilder};
 pub use error::JoystickError;
 pub use state::{Axis, ButtonState, JoystickState};
 
-// ── Imports Embassy ───────────────────────────────────────────────────────────
+#[cfg(all(feature = "hal-hazard3", feature = "hal-upstream"))]
+compile_error!("Select exactly one HAL: hal-hazard3 or hal-upstream.");
+#[cfg(not(any(feature = "hal-hazard3", feature = "hal-upstream")))]
+compile_error!("Select a HAL: hal-hazard3 or hal-upstream.");
+#[cfg(all(feature = "hal-hazard3", feature = "rp2040"))]
+compile_error!("The Hazard3 HAL does not support RP2040.");
+#[cfg(not(any(feature = "rp2040", feature = "rp235xa", feature = "rp235xb")))]
+compile_error!("Select a chip: rp2040, rp235xa, or rp235xb.");
+#[cfg(any(
+    all(feature = "rp2040", feature = "rp235xa"),
+    all(feature = "rp2040", feature = "rp235xb"),
+    all(feature = "rp235xa", feature = "rp235xb")
+))]
+compile_error!("Select exactly one chip: rp2040, rp235xa, or rp235xb.");
 
-use embassy_rp::adc::{Adc, Async, Channel, Error as AdcError};
-use embassy_rp::gpio::Input;
+#[cfg(feature = "hal-hazard3")]
+use hazard3_rp_backend as selected_hal;
+#[cfg(all(feature = "hal-upstream", not(feature = "hal-hazard3")))]
+use embassy_rp as selected_hal;
 
-// ── Driver principal ──────────────────────────────────────────────────────────
+use selected_hal::adc::{Adc, Channel, Error as AdcError};
+#[cfg(feature = "hal-hazard3")]
+use selected_hal::mode::Async;
+#[cfg(all(feature = "hal-upstream", not(feature = "hal-hazard3")))]
+use selected_hal::adc::Async;
+use selected_hal::gpio::Input;
 
-/// Driver principal pour le module joystick KY-023.
+// ── Main driver ───────────────────────────────────────────────────────────────
+
+/// Main driver for the KY-023 joystick module.
 ///
-/// Utilise les types concrets d'Embassy RP2040 :
-/// - [`Adc<'d, Async>`](embassy_rp::adc::Adc) pour les conversions asynchrones
-/// - [`Channel<'d>`](embassy_rp::adc::Channel) pour chaque axe (VRx, VRy)
-/// - [`Input<'d>`](embassy_rp::gpio::Input) pour le bouton SW (infaillible)
+/// Uses ADC, channel, and input types from the selected HAL. Types from the
+/// Hazard3 and upstream Embassy HALs cannot be mixed.
 ///
-/// # Durée de vie `'d`
+/// # Lifetime `'d`
 ///
-/// Liée aux périphériques Embassy (`p.ADC`, `p.PIN_xx`) issus de
-/// `embassy_rp::init()`. Le driver ne peut pas survivre à ces périphériques.
+/// Tied to the peripherals returned by the selected HAL's initialization.
 pub struct Joystick<'d> {
     adc:    Adc<'d, Async>,
     ch_x:   Channel<'d>,
@@ -113,15 +73,15 @@ pub struct Joystick<'d> {
 }
 
 impl<'d> Joystick<'d> {
-    /// Crée une nouvelle instance du driver.
+    /// Creates a new driver instance.
     ///
     /// # Arguments
     ///
-    /// * `adc`    :`Adc<'d, Async>` Embassy déjà initialisé
-    /// * `ch_x`   : `Channel` pour l'axe X (ex : `Channel::new_pin(p.PIN_26, Pull::None)`)
-    /// * `ch_y`   : `Channel` pour l'axe Y (ex : `Channel::new_pin(p.PIN_27, Pull::None)`)
-    /// * `sw`     : `Input` GPIO pour SW  (ex : `Input::new(p.PIN_22, Pull::Up)`)
-    /// * `config` : configuration du driver (voir [`JoystickConfig`])
+    /// * `adc`: initialized `Adc<'d, Async>` from the selected HAL
+    /// * `ch_x`: `Channel` for the X axis (e.g. `Channel::new_pin(p.PIN_26, Pull::None)`)
+    /// * `ch_y`: `Channel` for the Y axis (e.g. `Channel::new_pin(p.PIN_27, Pull::None)`)
+    /// * `sw`: GPIO `Input` for SW (e.g. `Input::new(p.PIN_22, Pull::Up)`)
+    /// * `config`: driver configuration (see [`JoystickConfig`])
     #[inline]
     pub fn new(
         adc:    Adc<'d, Async>,
@@ -133,18 +93,18 @@ impl<'d> Joystick<'d> {
         Self { adc, ch_x, ch_y, sw, config }
     }
 
-    /// Lit l'état complet du joystick (axes X/Y + bouton) en une seule opération.
+    /// Reads the complete joystick state (X/Y axes and button) in one operation.
     ///
-    /// Effectue deux conversions ADC asynchrones successives puis lit SW de façon
-    /// synchrone (lecture GPIO instantanée et infaillible sur Embassy RP2040).
+    /// Performs two successive asynchronous ADC conversions, then reads SW
+    /// synchronously (an instantaneous, infallible GPIO read).
     ///
-    /// # Erreurs
+    /// # Errors
     ///
-    /// Retourne [`JoystickError::AdcError`] si une conversion ADC échoue.
+    /// Returns [`JoystickError::AdcError`] if an ADC conversion fails.
     ///
-    /// # Exemple
+    /// # Example
     ///
-    /// ```rust,no_run
+    /// ```rust,ignore
     /// let state = joystick.read().await?;
     /// let (x, y) = state.normalized();
     /// ```
@@ -166,13 +126,13 @@ impl<'d> Joystick<'d> {
         ))
     }
 
-    /// Lit uniquement les axes X et Y, sans lire le bouton.
+    /// Reads only the X and Y axes, without reading the button.
     ///
-    /// Utile lorsque SW n'est pas câblé ou non utilisé.
+    /// Useful when SW is not wired or is unused.
     ///
-    /// # Erreurs
+    /// # Errors
     ///
-    /// Retourne [`JoystickError::AdcError`] si une conversion ADC échoue.
+    /// Returns [`JoystickError::AdcError`] if an ADC conversion fails.
     pub async fn read_axes(&mut self) -> Result<Axis, JoystickError<AdcError>> {
         let raw_x = self.adc.read(&mut self.ch_x).await
             .map_err(JoystickError::AdcError)?;
@@ -183,30 +143,30 @@ impl<'d> Joystick<'d> {
         Ok(Axis::from_raw(raw_x, raw_y, self.config.resolution, self.config.deadzone))
     }
 
-    /// Lit uniquement l'état du bouton SW (synchrone, infaillible).
+    /// Reads only the SW button state (synchronous and infallible).
     ///
-    /// Retourne [`ButtonState::Pressed`] si SW est bas (bouton enfoncé),
-    /// [`ButtonState::Released`] sinon.
+    /// Returns [`ButtonState::Pressed`] if SW is low (button pressed),
+    /// [`ButtonState::Released`] otherwise.
     pub fn read_button(&mut self) -> ButtonState {
         if self.sw.is_low() { ButtonState::Pressed } else { ButtonState::Released }
     }
 
-    /// Retourne une référence à la configuration active.
+    /// Returns a reference to the active configuration.
     #[inline]
     pub fn config(&self) -> &JoystickConfig {
         &self.config
     }
 
-    /// Met à jour la configuration à la volée (zone morte, résolution).
+    /// Updates the configuration at runtime (deadzone, resolution).
     #[inline]
     pub fn set_config(&mut self, config: JoystickConfig) {
         self.config = config;
     }
 
-    /// Consomme le driver et retourne les périphériques sous-jacents.
+    /// Consumes the driver and returns the underlying peripherals.
     ///
-    /// Utile pour récupérer l'ADC, les canaux ou la broche si le driver doit
-    /// être désalloué ou réutilisé.
+    /// Useful for recovering the ADC, channels, or pin when the driver is
+    /// no longer needed or the peripherals must be reused.
     #[inline]
     pub fn release(self) -> (Adc<'d, Async>, Channel<'d>, Channel<'d>, Input<'d>) {
         (self.adc, self.ch_x, self.ch_y, self.sw)
