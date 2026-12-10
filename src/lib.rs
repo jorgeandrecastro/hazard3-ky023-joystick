@@ -1,13 +1,13 @@
-//! # hazard3-ky023-joystick
+//! # hasard-ky023-joystick
 //!
 //! Async `no_std` driver for the two-axis KY-023 joystick.
 //!
-//! The default features select the Hazard3 HAL on RP235xa. The upstream
+//! The default features select the Hasard HAL on RP235xa. The upstream
 //! Embassy HAL is also supported on RP2040 and RP235x. Select exactly one HAL
 //! and one chip, and use that HAL's ADC and GPIO types in the application.
 //!
 //! The driver reads both analog axes asynchronously and the active-low button
-//! synchronously. See the [README](https://github.com/jorgeandrecastro/hazard3-ky023-joystick)
+//! synchronously. See the [README](https://github.com/jorgeandrecastro/hasard-ky023-joystick)
 //! for wiring, setup, and examples.
 //!
 
@@ -27,12 +27,12 @@ pub use config::{AdcResolution, JoystickConfig, JoystickConfigBuilder};
 pub use error::JoystickError;
 pub use state::{Axis, ButtonState, JoystickState};
 
-#[cfg(all(feature = "hal-hazard3", feature = "hal-upstream"))]
-compile_error!("Select exactly one HAL: hal-hazard3 or hal-upstream.");
-#[cfg(not(any(feature = "hal-hazard3", feature = "hal-upstream")))]
-compile_error!("Select a HAL: hal-hazard3 or hal-upstream.");
-#[cfg(all(feature = "hal-hazard3", feature = "rp2040"))]
-compile_error!("The Hazard3 HAL does not support RP2040.");
+#[cfg(all(feature = "hal-hasard", feature = "hal-upstream"))]
+compile_error!("Select exactly one HAL: hal-hasard or hal-upstream.");
+#[cfg(not(any(feature = "hal-hasard", feature = "hal-upstream")))]
+compile_error!("Select a HAL: hal-hasard or hal-upstream.");
+#[cfg(all(feature = "hal-hasard", feature = "rp2040"))]
+compile_error!("The Hasard HAL does not support RP2040.");
 #[cfg(not(any(feature = "rp2040", feature = "rp235xa", feature = "rp235xb")))]
 compile_error!("Select a chip: rp2040, rp235xa, or rp235xb.");
 #[cfg(any(
@@ -42,15 +42,15 @@ compile_error!("Select a chip: rp2040, rp235xa, or rp235xb.");
 ))]
 compile_error!("Select exactly one chip: rp2040, rp235xa, or rp235xb.");
 
-#[cfg(feature = "hal-hazard3")]
-use hazard3_rp_backend as selected_hal;
-#[cfg(all(feature = "hal-upstream", not(feature = "hal-hazard3")))]
+#[cfg(feature = "hal-hasard")]
+use hasard_rp_backend as selected_hal;
+#[cfg(all(feature = "hal-upstream", not(feature = "hal-hasard")))]
 use embassy_rp as selected_hal;
 
 use selected_hal::adc::{Adc, Channel, Error as AdcError};
-#[cfg(feature = "hal-hazard3")]
+#[cfg(feature = "hal-hasard")]
 use selected_hal::mode::Async;
-#[cfg(all(feature = "hal-upstream", not(feature = "hal-hazard3")))]
+#[cfg(all(feature = "hal-upstream", not(feature = "hal-hasard")))]
 use selected_hal::adc::Async;
 use selected_hal::gpio::Input;
 
@@ -59,7 +59,7 @@ use selected_hal::gpio::Input;
 /// Main driver for the KY-023 joystick module.
 ///
 /// Uses ADC, channel, and input types from the selected HAL. Types from the
-/// Hazard3 and upstream Embassy HALs cannot be mixed.
+/// Hasard and upstream Embassy HALs cannot be mixed.
 ///
 /// # Lifetime `'d`
 ///

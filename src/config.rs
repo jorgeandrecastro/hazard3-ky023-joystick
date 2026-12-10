@@ -75,7 +75,7 @@ impl Default for AdcResolution {
 /// # Example
 ///
 /// ```rust,no_run
-/// use hazard3_ky023_joystick::{JoystickConfig, AdcResolution};
+/// use hasard_ky023_joystick::{JoystickConfig, AdcResolution};
 ///
 /// // Default configuration (12 bits, 5% deadzone)
 /// let config = JoystickConfig::default();
@@ -149,7 +149,7 @@ impl JoystickConfig {
 /// # Example
 ///
 /// ```rust,no_run
-/// use hazard3_ky023_joystick::{JoystickConfig, AdcResolution};
+/// use hasard_ky023_joystick::{JoystickConfig, AdcResolution};
 ///
 /// let config = JoystickConfig::builder()
 ///     .resolution(AdcResolution::Bits12)

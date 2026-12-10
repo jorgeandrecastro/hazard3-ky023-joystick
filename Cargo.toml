@@ -1,26 +1,24 @@
 # Copyright (C) 2026 Jorge Andre Castro
-
-
 [package]
-name          = "hazard3-ky023-joystick"
+name          = "hasard-ky023-joystick"
 version       = "0.2.0"
 edition       = "2024"
 authors       = ["Jorge Andre Castro <georgeandrec@gmail.com>"]
-description   = "Async no_std KY-023 joystick driver for Rp Riscv ( Hazard3 async project ), with optional upstream Embassy support."
+description   = "Async no_std KY-023 joystick driver for Rp Riscv ( Hasard async project ), with optional upstream Embassy support."
 readme        = "README.md"
 license       = "MIT OR Apache-2.0"
 
-repository    = "https://github.com/jorgeandrecastro/hazard3-ky023-joystick"
-documentation = "https://docs.rs/hazard3-ky023-joystick"
-keywords      = ["hazard3", "adc", "joystick", "ky023", "robotics"]
+repository    = "https://github.com/jorgeandrecastro/hasard-ky023-joystick"
+documentation = "https://docs.rs/hasard-ky023-joystick"
+keywords      = ["hasard", "adc", "joystick", "ky023", "robotics"]
 categories    = ["embedded", "no-std", "hardware-support"]
 
 [lib]
-name = "hazard3_ky023_joystick"
+name = "hasard_ky023_joystick"
 path = "src/lib.rs"
 
 [dependencies]
-hazard3-rp-backend = { package = "hazard3-rp", version = "0.2", optional = true }
+hasard-rp-backend = { package = "hasard-rp", version = "0.9", optional = true }
 embassy-rp         = { version = "0.10", optional = true }
 # Newton-Raphson f32 square root, no_std, without unsafe (Jorge Andre Castro)
 embedded-f32-sqrt  = { version = "1.0.0" }
@@ -30,13 +28,13 @@ embedded-trig-f32  = { version = "0.4" }
 defmt              = { version = "1.0", optional = true }
 
 [features]
-default = ["hal-hazard3", "rp235xa"]
+default = ["hal-hasard", "rp235xa"]
 
-hal-hazard3 = ["dep:hazard3-rp-backend"]
+hal-hasard = ["dep:hasard-rp-backend"]
 hal-upstream = ["dep:embassy-rp"]
 rp2040  = ["embassy-rp?/rp2040"]
-rp235xa = ["hazard3-rp-backend?/rp235xa", "embassy-rp?/rp235xa"]
-rp235xb = ["hazard3-rp-backend?/rp235xb", "embassy-rp?/rp235xb"]
+rp235xa = ["hasard-rp-backend?/rp235xa", "embassy-rp?/rp235xa"]
+rp235xb = ["hasard-rp-backend?/rp235xb", "embassy-rp?/rp235xb"]
 rp235x  = ["rp235xa"]
 
 # Enable debug and error formatting via defmt
@@ -54,4 +52,4 @@ strip         = true    # Remove debug symbols from production binaries
 default-target = "riscv32imac-unknown-none-elf"
 targets = ["riscv32imac-unknown-none-elf"]
 no-default-features = true
-features = ["hal-hazard3", "rp235xa"]
+features = ["hal-hasard", "rp235xa"]
